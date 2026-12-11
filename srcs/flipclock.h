@@ -5,9 +5,10 @@
 #define __FLIPCLOCK_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <time.h>
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #if defined(_WIN32)
 #	include <windows.h>
@@ -83,7 +84,7 @@ struct flipclock {
 	bool ampm;
 	bool full;
 	bool show_second;
-	long long last_touch_time;
+	uint64_t last_touch_time;
 	SDL_FingerID last_touch_finger;
 	bool running;
 };
@@ -91,11 +92,6 @@ struct flipclock {
 struct flipclock *flipclock_create(void);
 void flipclock_load_conf(struct flipclock *app);
 void flipclock_create_clocks(struct flipclock *app);
-void flipclock_refresh(struct flipclock *app, int clock_index);
-void flipclock_create_textures(struct flipclock *app, int clock_index);
-void flipclock_destroy_textures(struct flipclock *app, int clock_index);
-void flipclock_open_fonts(struct flipclock *app, int clock_index);
-void flipclock_close_fonts(struct flipclock *app, int clock_index);
 void flipclock_run_mainloop(struct flipclock *app);
 void flipclock_destroy_clocks(struct flipclock *app);
 void flipclock_destroy(struct flipclock *app);

@@ -2,9 +2,10 @@
 #define __CARD_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 
-#include <SDL.h>
-#include <SDL_ttf.h>
+#include <SDL3/SDL.h>
+#include <SDL3_ttf/SDL_ttf.h>
 
 // I am not creating a textarea.
 #define MAX_TEXT_LENGTH 8
@@ -15,21 +16,21 @@ struct flipclock_card {
 	SDL_Texture *current;
 	SDL_Texture *previous;
 	bool should_redraw;
-	long long start_tick;
-	SDL_Rect rect;
+	uint64_t start_tick;
+	SDL_FRect rect;
 	char text[MAX_TEXT_LENGTH];
 	TTF_Font *font;
 	bool has_sub_text;
-	SDL_Rect sub_rect;
+	SDL_FRect sub_rect;
 	char sub_text[MAX_TEXT_LENGTH];
 	TTF_Font *sub_font;
-	int divider_height;
-	int radius;
+	float divider_height;
+	float radius;
 };
 
 struct flipclock_card *flipclock_card_create(struct flipclock *app,
 					     SDL_Renderer *renderer);
-void flipclock_card_set_rect(struct flipclock_card *card, const SDL_Rect rect);
+void flipclock_card_set_rect(struct flipclock_card *card, const SDL_FRect rect);
 void flipclock_card_set_text(struct flipclock_card *card, const char text[]);
 void flipclock_card_set_sub_text(struct flipclock_card *card,
 				 const char sub_text[]);

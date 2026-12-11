@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 struct flipclock_clock {
 	struct flipclock *app;
@@ -18,7 +18,8 @@ struct flipclock_clock {
 	bool waiting;
 };
 
-struct flipclock_clock *flipclock_clock_create(struct flipclock *app, int i);
+struct flipclock_clock *flipclock_clock_create(struct flipclock *app, int i,
+					       SDL_DisplayID display_id);
 #if defined(_WIN32)
 struct flipclock_clock *flipclock_clock_create_preview(struct flipclock *app);
 #endif

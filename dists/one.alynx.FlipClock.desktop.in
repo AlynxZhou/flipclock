@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=FlipClock
-Comment=A flip clock screensaver supported by SDL2.
+Comment=A flip clock screensaver supported by SDL3.
 Icon=one.alynx.FlipClock
 Exec=@package_bindir@/flipclock
 TryExec=@package_bindir@/flipclock

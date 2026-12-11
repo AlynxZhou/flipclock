@@ -1,4 +1,3 @@
-#include "srcs/card.h"
 #include <ctype.h>
 #include <errno.h>
 #include <math.h>
@@ -17,9 +16,9 @@ static void _flipclock_clock_update_layout(struct flipclock_clock *clock)
 	RETURN_IF_FAIL(clock != NULL);
 
 	const struct flipclock *app = clock->app;
-	SDL_Rect hour_rect;
-	SDL_Rect minute_rect;
-	SDL_Rect second_rect;
+	SDL_FRect hour_rect;
+	SDL_FRect minute_rect;
+	SDL_FRect second_rect;
 	int cards_length = app->show_second ? 3 : 2;
 	int spaces_length = cards_length + 1;
 	// space/card = 1/8.
@@ -30,11 +29,13 @@ static void _flipclock_clock_update_layout(struct flipclock_clock *clock)
 	 * spaces between cards when calculating position.
 	 */
 	if (clock->w >= clock->h) {
-		int space_size = clock->w / (cards_length * 8 + spaces_length);
-		int min_height = clock->h * 0.8;
-		int min_width =
-			clock->w * 8 / (cards_length * 8 + spaces_length);
-		int card_size = min_height < min_width ? min_height : min_width;
+		float space_size =
+			clock->w / (cards_length * 8.0f + spaces_length);
+		float min_height = clock->h * 0.8f;
+		float min_width =
+			clock->w * 8.0f / (cards_length * 8.0f + spaces_length);
+		float card_size = min_height < min_width ? min_height :
+							   min_width;
 		card_size *= app->card_scale;
 
 		hour_rect.x = (clock->w - card_size * cards_length -
@@ -60,11 +61,13 @@ static void _flipclock_clock_update_layout(struct flipclock_clock *clock)
 			flipclock_card_set_rect(clock->second, second_rect);
 		}
 	} else {
-		int space_size = clock->h / (cards_length * 8 + spaces_length);
-		int min_width = clock->w * 0.8;
-		int min_height =
-			clock->h * 8 / (cards_length * 8 + spaces_length);
-		int card_size = min_height < min_width ? min_height : min_width;
+		float space_size =
+			clock->h / (cards_length * 8.0f + spaces_length);
+		float min_width = clock->w * 0.8f;
+		float min_height =
+			clock->h * 8.0f / (cards_length * 8.0f + spaces_length);
+		float card_size = min_height < min_width ? min_height :
+							   min_width;
 		card_size *= app->card_scale;
 
 		hour_rect.x = (clock->w - card_size) / 2;
@@ -106,69 +109,50 @@ static void _flipclock_clock_create_cards(struct flipclock_clock *clock)
 	_flipclock_clock_update_layout(clock);
 }
 
-struct flipclock_clock *flipclock_clock_create(struct flipclock *app, int i)
+struct flipclock_clock *flipclock_clock_create(struct flipclock *app, int i,
+					       SDL_DisplayID display_id)
 {
 	RETURN_VAL_IF_FAIL(app != NULL, NULL);
 
 	/**
 	 * We need `SDL_WINDOW_RESIZABLE` for auto-rotate while fullscreen on
 	 * Android.
-	 *
-	 * Being HiDPI aware aware on macOS requires extra files, we don't have
-	 * it so disable this currently.
 	 */
-	unsigned int flags = SDL_WINDOW_SHOWN |
-#ifndef __APPLE__
-		SDL_WINDOW_ALLOW_HIGHDPI |
-#endif
-		SDL_WINDOW_RESIZABLE;
-	if (app->full) {
-		flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE |
-#ifndef __APPLE__
-			SDL_WINDOW_ALLOW_HIGHDPI |
-#endif
-			SDL_WINDOW_FULLSCREEN_DESKTOP;
-	}
+	SDL_WindowFlags flags = SDL_WINDOW_HIDDEN |
+				SDL_WINDOW_HIGH_PIXEL_DENSITY |
+				SDL_WINDOW_RESIZABLE;
+	if (app->full)
+		flags |= SDL_WINDOW_FULLSCREEN;
 	struct flipclock_clock *clock = malloc(sizeof(*clock));
 	if (clock == NULL) {
-		LOG_ERROR("Failed to create clock!");
+		LOG_ERROR("Failed to create clock!\n");
 		exit(EXIT_FAILURE);
 	}
 	clock->app = app;
 	clock->waiting = false;
 	clock->i = i;
-	SDL_Rect display_bounds;
-	SDL_GetDisplayBounds(i, &display_bounds);
 	// Give each window a unique title.
 	char window_title[MAX_BUFFER_LENGTH];
 	snprintf(window_title, MAX_BUFFER_LENGTH, PROGRAM_TITLE " %d", i);
-	if (app->full)
-		clock->window = SDL_CreateWindow(window_title, display_bounds.x,
-						 display_bounds.y,
-						 display_bounds.w,
-						 display_bounds.h, flags);
-	else
-		clock->window = SDL_CreateWindow(
-			window_title,
-			display_bounds.x +
-				(display_bounds.w - WINDOW_WIDTH) / 2,
-			display_bounds.y +
-				(display_bounds.h - WINDOW_HEIGHT) / 2,
-			WINDOW_WIDTH, WINDOW_HEIGHT, flags);
+	clock->window = SDL_CreateWindow(window_title, WINDOW_WIDTH,
+					 WINDOW_HEIGHT, flags);
 	if (clock->window == NULL) {
 		LOG_ERROR("%s\n", SDL_GetError());
 		exit(EXIT_FAILURE);
 	}
-	// Get actual window size after create it.
-	SDL_GetWindowSize(clock->window, &clock->w, &clock->h);
-	clock->renderer = SDL_CreateRenderer(
-		clock->window, -1,
-		SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE |
-			SDL_RENDERER_PRESENTVSYNC);
+	SDL_SetWindowPosition(clock->window,
+			      SDL_WINDOWPOS_CENTERED_DISPLAY(display_id),
+			      SDL_WINDOWPOS_CENTERED_DISPLAY(display_id));
+	SDL_ShowWindow(clock->window);
+	SDL_SyncWindow(clock->window);
+	// Get actual pixel size after showing it.
+	SDL_GetWindowSizeInPixels(clock->window, &clock->w, &clock->h);
+	clock->renderer = SDL_CreateRenderer(clock->window, NULL);
 	if (clock->renderer == NULL) {
 		LOG_ERROR("%s\n", SDL_GetError());
 		exit(EXIT_FAILURE);
 	}
+	SDL_SetRenderVSync(clock->renderer, 1);
 	SDL_SetRenderDrawBlendMode(clock->renderer, SDL_BLENDMODE_BLEND);
 	_flipclock_clock_create_cards(clock);
 	return clock;
@@ -185,27 +169,33 @@ struct flipclock_clock *flipclock_clock_create_preview(struct flipclock *app)
 
 	struct flipclock_clock *clock = malloc(sizeof(*clock));
 	if (clock == NULL) {
-		LOG_ERROR("Failed to create clock!");
+		LOG_ERROR("Failed to create clock!\n");
 		exit(EXIT_FAILURE);
 	}
 	clock->app = app;
 	clock->waiting = false;
 	clock->i = 0;
-	clock->window = SDL_CreateWindowFrom(app->preview_window);
+	SDL_PropertiesID props = SDL_CreateProperties();
+	if (props == 0) {
+		LOG_ERROR("%s\n", SDL_GetError());
+		exit(EXIT_FAILURE);
+	}
+	SDL_SetPointerProperty(props, SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER,
+			       app->preview_window);
+	clock->window = SDL_CreateWindowWithProperties(props);
+	SDL_DestroyProperties(props);
 	if (clock->window == NULL) {
 		LOG_ERROR("%s\n", SDL_GetError());
 		exit(EXIT_FAILURE);
 	}
-	// Get actual window size after create it.
-	SDL_GetWindowSize(clock->window, &clock->w, &clock->h);
-	clock->renderer = SDL_CreateRenderer(
-		clock->window, -1,
-		SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE |
-			SDL_RENDERER_PRESENTVSYNC);
+	// Get actual pixel size after creating it.
+	SDL_GetWindowSizeInPixels(clock->window, &clock->w, &clock->h);
+	clock->renderer = SDL_CreateRenderer(clock->window, NULL);
 	if (clock->renderer == NULL) {
 		LOG_ERROR("%s\n", SDL_GetError());
 		exit(EXIT_FAILURE);
 	}
+	SDL_SetRenderVSync(clock->renderer, 1);
 	SDL_SetRenderDrawBlendMode(clock->renderer, SDL_BLENDMODE_BLEND);
 	_flipclock_clock_create_cards(clock);
 	return clock;
@@ -235,37 +225,14 @@ void flipclock_clock_set_fullscreen(struct flipclock_clock *clock, bool full)
 {
 	RETURN_IF_FAIL(clock != NULL);
 
-	// Let's find which display the clock is inside.
-	SDL_Rect display_bounds;
-	int clock_x;
-	int clock_y;
-	SDL_GetWindowPosition(clock->window, &clock_x, &clock_y);
-	int clock_center_x = clock_x + clock->w / 2;
-	int clock_center_y = clock_y + clock->h / 2;
-	int displays_length = SDL_GetNumVideoDisplays();
-	// If a clock is out of all displays it will be re-placed into the last.
-	for (int i = 0; i < displays_length; ++i) {
-		SDL_GetDisplayBounds(i, &display_bounds);
-		if (clock_center_x >= display_bounds.x &&
-		    clock_center_x < display_bounds.x + display_bounds.w &&
-		    clock_center_y >= display_bounds.y &&
-		    clock_center_y < display_bounds.y + display_bounds.h) {
-			LOG_DEBUG("Clock `%d` is inside display `%d`.\n",
-				  clock->i, i);
-			break;
-		}
-	}
 	if (full) {
-		// Move clocks to their placed displays.
-		SDL_SetWindowPosition(clock->window, display_bounds.x,
-				      display_bounds.y);
-		SDL_SetWindowFullscreen(clock->window,
-					SDL_WINDOW_FULLSCREEN_DESKTOP);
-		SDL_GetWindowSize(clock->window, &clock->w, &clock->h);
+		SDL_SetWindowFullscreen(clock->window, true);
+		SDL_SyncWindow(clock->window);
+		SDL_GetWindowSizeInPixels(clock->window, &clock->w, &clock->h);
 		LOG_DEBUG("Set clock `%d` to fullscreen with size `%dx%d`.\n",
 			  clock->i, clock->w, clock->h);
 	} else {
-		SDL_SetWindowFullscreen(clock->window, 0);
+		SDL_SetWindowFullscreen(clock->window, false);
 		/**
 		 * We need to restore window first, because if started in
 		 * fullscreen mode, it will be maximized when turning off
@@ -274,13 +241,8 @@ void flipclock_clock_set_fullscreen(struct flipclock_clock *clock, bool full)
 		 */
 		SDL_RestoreWindow(clock->window);
 		SDL_SetWindowSize(clock->window, WINDOW_WIDTH, WINDOW_HEIGHT);
-		SDL_SetWindowPosition(
-			clock->window,
-			display_bounds.x +
-				(display_bounds.w - WINDOW_WIDTH) / 2,
-			display_bounds.y +
-				(display_bounds.h - WINDOW_HEIGHT) / 2);
-		SDL_GetWindowSize(clock->window, &clock->w, &clock->h);
+		SDL_SyncWindow(clock->window);
+		SDL_GetWindowSizeInPixels(clock->window, &clock->w, &clock->h);
 		LOG_DEBUG("Set clock `%d` to windowed.\n", clock->i);
 	}
 	// Toggling fullscreen always changes size.
@@ -339,8 +301,8 @@ void flipclock_clock_handle_window_event(struct flipclock_clock *clock,
 
 	const struct flipclock *app = clock->app;
 	int clock_i = clock->i;
-	switch (event.window.event) {
-	case SDL_WINDOWEVENT_SIZE_CHANGED:
+	switch (event.type) {
+	case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
 		/**
 		 * Only re-render when size changed.
 		 * Windows may send event when size
@@ -356,11 +318,11 @@ void flipclock_clock_handle_window_event(struct flipclock_clock *clock,
 			_flipclock_clock_update_layout(clock);
 		}
 		break;
-	case SDL_WINDOWEVENT_MINIMIZED:
+	case SDL_EVENT_WINDOW_MINIMIZED:
 		clock->waiting = true;
 		break;
 	// `RESTORED` is emitted after `MINIMIZED`.
-	case SDL_WINDOWEVENT_RESTORED:
+	case SDL_EVENT_WINDOW_RESTORED:
 		clock->waiting = false;
 		/**
 		 * Sometimes when a window is restored, its texture get lost.
@@ -371,12 +333,12 @@ void flipclock_clock_handle_window_event(struct flipclock_clock *clock,
 		// XXX: It seems OK without redrawing.
 		// flipclock_clock_draw(clock);
 		break;
-	case SDL_WINDOWEVENT_CLOSE:
+	case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 		flipclock_clock_destroy(clock);
 		app->clocks[clock_i] = NULL;
 		/**
-		 * See <https://wiki.libsdl.org/SDL_EventType#SDL_QUIT>.
-		 * It seems that SDL will send SDL_QUIT automatically
+		 * See <https://wiki.libsdl.org/SDL3/SDL_EventType>.
+		 * It seems that SDL will send SDL_EVENT_QUIT automatically
 		 * when all windows are closed, so we don't need to exit
 		 * manually here.
 		 */

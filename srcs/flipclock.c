@@ -397,24 +397,37 @@ static void _flipclock_create_clocks(struct flipclock *app)
 {
 	RETURN_IF_FAIL(app != NULL);
 
+	SDL_DisplayID *displays = NULL;
 	// Create window for each display if fullscreen.
 	if (app->full) {
 		/**
 		 * Instead of handling display number changing,
 		 * let user restart program is easier.
 		 */
-		app->clocks_length = SDL_GetNumVideoDisplays();
-		SDL_ShowCursor(SDL_DISABLE);
+		displays = SDL_GetDisplays(&app->clocks_length);
+		if (displays == NULL || app->clocks_length <= 0) {
+			LOG_ERROR("%s\n", SDL_GetError());
+			exit(EXIT_FAILURE);
+		}
+		SDL_HideCursor();
 	}
 	// I know what I am doing, silly tidy tools.
 	// NOLINTNEXTLINE(bugprone-sizeof-expression)
 	app->clocks = malloc(sizeof(*app->clocks) * app->clocks_length);
 	if (app->clocks == NULL) {
 		LOG_ERROR("Failed to create clocks!\n");
+		SDL_free(displays);
 		exit(EXIT_FAILURE);
 	}
-	for (int i = 0; i < app->clocks_length; ++i)
-		app->clocks[i] = flipclock_clock_create(app, i);
+	if (app->full) {
+		for (int i = 0; i < app->clocks_length; ++i)
+			app->clocks[i] =
+				flipclock_clock_create(app, i, displays[i]);
+		SDL_free(displays);
+	} else {
+		app->clocks[0] =
+			flipclock_clock_create(app, 0, SDL_GetPrimaryDisplay());
+	}
 }
 
 #if defined(_WIN32)
@@ -423,7 +436,7 @@ static void _flipclock_create_clocks(struct flipclock *app)
  * from the one happens when you choose other screensaver and then choose
  * back!). When you press preview button to start a fullscreen screensaver and
  * close it, Windows will launch another process in the small preview window!
- * And even SDL_RENDER_TARGETS_RESET is not sent this time! So there is no
+ * And even SDL_EVENT_RENDER_TARGETS_RESET is not sent this time! So there is no
  * other way than creating lock files by ourselves, what a horrible system!
  */
 
@@ -535,9 +548,9 @@ static void _flipclock_set_fullscreen(struct flipclock *app, bool full)
 
 	app->full = full;
 	if (full)
-		SDL_ShowCursor(SDL_DISABLE);
+		SDL_HideCursor();
 	else
-		SDL_ShowCursor(SDL_ENABLE);
+		SDL_ShowCursor();
 	for (int i = 0; i < app->clocks_length; ++i) {
 		if (app->clocks[i] == NULL)
 			continue;
@@ -658,22 +671,22 @@ static void _flipclock_handle_keydown(struct flipclock *app, SDL_Event event)
 {
 	RETURN_IF_FAIL(app != NULL);
 
-	switch (event.key.keysym.sym) {
+	switch (event.key.key) {
 	case SDLK_ESCAPE:
-	case SDLK_q:
+	case SDLK_Q:
 	case SDLK_AC_BACK:
 		app->running = false;
 		break;
-	case SDLK_t:
+	case SDLK_T:
 		LOG_DEBUG("Key `t` pressed.\n");
 		_flipclock_set_ampm(app, !app->ampm);
 		_flipclock_set_hour(app, false);
 		break;
-	case SDLK_f:
+	case SDLK_F:
 		LOG_DEBUG("Key `f` pressed.\n");
 		_flipclock_set_fullscreen(app, !app->full);
 		break;
-	case SDLK_s:
+	case SDLK_S:
 		LOG_DEBUG("Key `s` pressed.\n");
 		_flipclock_set_show_second(app, !app->show_second);
 		// Must set second text, because created card has empty text.
@@ -688,6 +701,12 @@ static void _flipclock_handle_event(struct flipclock *app, SDL_Event event)
 {
 	RETURN_IF_FAIL(app != NULL);
 
+	if (event.type >= SDL_EVENT_WINDOW_FIRST &&
+	    event.type <= SDL_EVENT_WINDOW_LAST) {
+		_flipclock_handle_window_event(app, event);
+		return;
+	}
+
 	switch (event.type) {
 #if defined(_WIN32)
 	/**
@@ -698,17 +717,14 @@ static void _flipclock_handle_event(struct flipclock *app, SDL_Event event)
 	 * event (yes, any kind of close event is not sent),
 	 * and if you choose the former again, it will run
 	 * the program with the same HWND again! And your
-	 * previous program only get a SDL_RENDER_TARGETS_RESET.
+	 * previous program only get a SDL_EVENT_RENDER_TARGETS_RESET.
 	 * So we have to close the lost program manually here.
 	 */
-	case SDL_RENDER_TARGETS_RESET:
+	case SDL_EVENT_RENDER_TARGETS_RESET:
 		if (app->preview)
 			app->running = false;
 		break;
 #endif
-	case SDL_WINDOWEVENT:
-		_flipclock_handle_window_event(app, event);
-		break;
 #if defined(_WIN32)
 	/**
 	 * If under Windows, and not in preview window,
@@ -716,38 +732,45 @@ static void _flipclock_handle_event(struct flipclock *app, SDL_Event event)
 	 * just exit when user press mouse button or move it,
 	 * or interactive with touch screen.
 	 */
-	case SDL_MOUSEBUTTONDOWN:
-	case SDL_MOUSEMOTION:
-	case SDL_MOUSEWHEEL:
+	case SDL_EVENT_MOUSE_BUTTON_DOWN:
+	case SDL_EVENT_MOUSE_MOTION:
+	case SDL_EVENT_MOUSE_WHEEL:
 		if (!app->preview && app->screensaver)
 			app->running = false;
 		break;
 #endif
-	case SDL_FINGERDOWN:
+	case SDL_EVENT_FINGER_DOWN:
 #if defined(_WIN32)
 		if (!app->preview && app->screensaver)
 			app->running = false;
 		break;
 #else
 		// TODO: May not work, 3 fingers contains 2 fingers.
-		switch (SDL_GetNumTouchFingers(event.tfinger.touchId)) {
-		case 2:
-			LOG_DEBUG("2 finger touch detected!\n");
-			_flipclock_set_ampm(app, !app->ampm);
-			// Setting ampm always changes hour.
-			_flipclock_set_hour(app, false);
-			break;
-		case 3:
-			LOG_DEBUG("3 finger touch detected!\n");
-			_flipclock_set_show_second(app, !app->show_second);
-			/**
-			 * Must set second text, because created card has empty
-			 * text.
-			 */
-			_flipclock_set_second(app, false);
-			break;
-		default:
-			break;
+		{
+			int num_fingers = 0;
+			SDL_Finger **fingers = SDL_GetTouchFingers(
+				event.tfinger.touchID, &num_fingers);
+			SDL_free(fingers);
+			switch (num_fingers) {
+			case 2:
+				LOG_DEBUG("2 finger touch detected!\n");
+				_flipclock_set_ampm(app, !app->ampm);
+				// Setting ampm always changes hour.
+				_flipclock_set_hour(app, false);
+				break;
+			case 3:
+				LOG_DEBUG("3 finger touch detected!\n");
+				_flipclock_set_show_second(app,
+							   !app->show_second);
+				/**
+				 * Must set second text, because created card
+				 * has empty text.
+				 */
+				_flipclock_set_second(app, false);
+				break;
+			default:
+				break;
+			}
 		}
 		break;
 #endif
@@ -758,18 +781,19 @@ static void _flipclock_handle_event(struct flipclock *app, SDL_Event event)
 	 * instead of toggling fullscreen.
 	 * Double tap (less then 300ms) changes type.
 	 */
-	case SDL_FINGERUP:
-		if (event.tfinger.fingerId == app->last_touch_finger &&
+	case SDL_EVENT_FINGER_UP:
+		if (event.tfinger.fingerID == app->last_touch_finger &&
 		    event.tfinger.timestamp <
-			    app->last_touch_time + DOUBLE_TAP_INTERVAL_MS) {
+			    app->last_touch_time +
+				    SDL_MS_TO_NS(DOUBLE_TAP_INTERVAL_MS)) {
 			LOG_DEBUG("Double tap detected.\n");
 			_flipclock_set_ampm(app, !app->ampm);
 			_flipclock_set_hour(app, false);
 		}
 		app->last_touch_time = event.tfinger.timestamp;
-		app->last_touch_finger = event.tfinger.fingerId;
+		app->last_touch_finger = event.tfinger.fingerID;
 		break;
-	case SDL_KEYDOWN:
+	case SDL_EVENT_KEY_DOWN:
 #if defined(_WIN32)
 		/**
 		 * If under Windows, and not in preview window,
@@ -788,7 +812,7 @@ static void _flipclock_handle_event(struct flipclock *app, SDL_Event event)
 		_flipclock_handle_keydown(app, event);
 #endif
 		break;
-	case SDL_QUIT:
+	case SDL_EVENT_QUIT:
 		app->running = false;
 		break;
 	default:
@@ -845,7 +869,7 @@ void flipclock_destroy_clocks(struct flipclock *app)
 	}
 	free(app->clocks);
 	if (app->full)
-		SDL_ShowCursor(SDL_ENABLE);
+		SDL_ShowCursor();
 #if defined(_WIN32)
 	if (!app->screensaver)
 		SDL_EnableScreenSaver();
@@ -866,7 +890,7 @@ void flipclock_print_help(struct flipclock *app, char program_name[])
 	RETURN_IF_FAIL(app != NULL);
 	RETURN_IF_FAIL(program_name != NULL);
 
-	printf("A simple flip clock screensaver using SDL2.\n");
+	printf("A simple flip clock screensaver using SDL3.\n");
 #if !defined(__ANDROID__)
 	printf("Version " PROJECT_VERSION ".\n");
 #endif

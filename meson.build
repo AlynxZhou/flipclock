@@ -2,8 +2,8 @@
 # We need to set `default_library=static` here
 # instead of setting it for each dependencies.
 # Because though FlipClock does not link against freetype2 directly,
-# sdl2_ttf needs to link against freetype2,
-# and if we only pass `default_library=static` to sdl2_ttf,
+# sdl3_ttf needs to link against freetype2,
+# and if we only pass `default_library=static` to sdl3_ttf,
 # it still links against freetype2 dynamically.
 project(
   'flipclock',
@@ -68,9 +68,9 @@ if host_machine.system() == 'linux'
   dependencies += [m]
 endif
 # Wrap files will be used as fallback.
-sdl2 = dependency('sdl2', required: true)
-sdl2_ttf = dependency('SDL2_ttf', required: true)
-dependencies += [sdl2, sdl2_ttf]
+sdl3 = dependency('sdl3', required: true, fallback: ['sdl3', 'sdl3_dep'])
+sdl3_ttf = dependency('sdl3-ttf', required: true, fallback: ['sdl3_ttf', 'sdl3_ttf_dep'])
+dependencies += [sdl3, sdl3_ttf]
 
 if host_machine.system() == 'linux' or host_machine.system() == 'darwin'
   executable(

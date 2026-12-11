@@ -4,7 +4,7 @@
   <id>one.alynx.FlipClock</id>
   
   <name>FlipClock</name>
-  <summary>A flip clock screensaver supported by SDL2.</summary>
+  <summary>A flip clock screensaver supported by SDL3.</summary>
   
   <metadata_license>CC-BY-SA-3.0</metadata_license>
   <project_license>Apache-2.0</project_license>
@@ -23,7 +23,7 @@
   
   <description>
     <p>
-      A flip clock screensaver supported by SDL2. It simulates a flip clock, displays time in digit cards and will flip cards if time changes.
+      A flip clock screensaver supported by SDL3. It simulates a flip clock, displays time in digit cards and will flip cards if time changes.
     </p>
   </description>
   <url type="homepage">https://flipclock.alynx.one/</url>
