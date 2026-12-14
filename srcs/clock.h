@@ -35,6 +35,7 @@ void flipclock_clock_set_ampm(struct flipclock_clock *clock, const char ampm[]);
 void flipclock_clock_handle_window_event(struct flipclock_clock *clock,
 					 SDL_Event event);
 void flipclock_clock_animate(struct flipclock_clock *clock);
+bool flipclock_clock_is_animating(struct flipclock_clock *clock);
 void flipclock_clock_destroy(struct flipclock_clock *clock);
 
 #endif

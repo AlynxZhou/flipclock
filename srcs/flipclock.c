@@ -14,6 +14,8 @@
 #define WINDOW_WIDTH 800
 #define WINDOW_HEIGHT 600
 #define FPS 60
+// How often to check the time when nothing is moving.
+#define IDLE_TIMEOUT_MS 100
 #define MAX_PROGRESS 300
 #define HALF_PROGRESS (MAX_PROGRESS / 2)
 #define DOUBLE_TAP_INTERVAL_MS 300
@@ -811,26 +813,51 @@ void flipclock_run_mainloop(struct flipclock *app)
 	if (app->show_second)
 		_flipclock_set_second(app, false);
 	_flipclock_animate(app);
+	/**
+	 * Only redraw when something changed: an event arrived, a digit changed,
+	 * or a flip is in progress (plus one frame after it ends, to draw the
+	 * settled card). Presenting an unchanged frame 60 times a second is
+	 * expensive on displays without accelerated compositing.
+	 */
+	bool was_animating = false;
 	while (app->running) {
+		bool dirty = false;
 #if defined(_WIN32)
 		// Exit when preview window closed.
 		if (app->preview && !IsWindow(app->preview_window))
 			app->running = false;
 #endif
-		if (SDL_WaitEventTimeout(&event, 1000 / FPS))
+		const int timeout = was_animating ? 1000 / FPS : IDLE_TIMEOUT_MS;
+		if (SDL_WaitEventTimeout(&event, timeout)) {
 			_flipclock_handle_event(app, event);
+			dirty = true;
+		}
 		struct tm past = app->now;
 		time_t raw_time = time(NULL);
 		app->now = *localtime(&raw_time);
 		if (app->now.tm_hour != past.tm_hour) {
 			_flipclock_set_ampm(app, app->ampm);
 			_flipclock_set_hour(app, true);
+			dirty = true;
 		}
-		if (app->now.tm_min != past.tm_min)
+		if (app->now.tm_min != past.tm_min) {
 			_flipclock_set_minute(app, true);
-		if (app->show_second && app->now.tm_sec != past.tm_sec)
+			dirty = true;
+		}
+		if (app->show_second && app->now.tm_sec != past.tm_sec) {
 			_flipclock_set_second(app, true);
-		_flipclock_animate(app);
+			dirty = true;
+		}
+		bool animating = false;
+		for (int i = 0; i < app->clocks_length; ++i) {
+			if (flipclock_clock_is_animating(app->clocks[i])) {
+				animating = true;
+				break;
+			}
+		}
+		if (dirty || animating || was_animating)
+			_flipclock_animate(app);
+		was_animating = animating;
 	}
 }
 

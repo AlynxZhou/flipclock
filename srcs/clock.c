@@ -405,6 +405,16 @@ void flipclock_clock_animate(struct flipclock_clock *clock)
 	SDL_RenderPresent(clock->renderer);
 }
 
+bool flipclock_clock_is_animating(struct flipclock_clock *clock)
+{
+	if (clock == NULL)
+		return false;
+
+	return flipclock_card_is_animating(clock->hour) ||
+	       flipclock_card_is_animating(clock->minute) ||
+	       flipclock_card_is_animating(clock->second);
+}
+
 void flipclock_clock_destroy(struct flipclock_clock *clock)
 {
 	RETURN_IF_FAIL(clock != NULL);
