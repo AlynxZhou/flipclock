@@ -366,6 +366,14 @@ void flipclock_card_flip(struct flipclock_card *card)
 	card->start_tick = SDL_GetTicks();
 }
 
+bool flipclock_card_is_animating(struct flipclock_card *card)
+{
+	if (card == NULL || card->start_tick == 0)
+		return false;
+
+	return SDL_GetTicks() - card->start_tick < MAX_PROGRESS;
+}
+
 void flipclock_card_animate(struct flipclock_card *card)
 {
 	RETURN_IF_FAIL(card != NULL);
